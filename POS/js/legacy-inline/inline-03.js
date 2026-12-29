@@ -711,6 +711,16 @@ cargarBorrador=async function(){
       if(prod){const maxQty=Math.floor(prod.stock/_naUnitsPerQty(item));item.qty=Math.min(item.qty,maxQty);if(item.qty<1)continue;}
       rebuilt.push(item);
     }
+    if(!rebuilt.length){toast('No hay productos disponibles para cargar. Se conserva el borrador.','error');return;}
+    // CANON bloquea las escrituras del estado global. El borrador local sigue intacto.
+    if(_naCanonicalRuntimeEnabled()){
+      cart=rebuilt;
+      try{posUpdateCart(false);}catch(error){cart=previous;posUpdateCart(false);throw error;}
+      const adjusted=rebuilt.length!==draft.length||rebuilt.some((item,i)=>item.qty!==Number(draft[i].qty));
+      closeCartMenu();
+      toast(adjusted?'Borrador cargado con ajustes de stock. Revisa las cantidades.':'Borrador cargado','success');
+      return;
+    }
     cart=rebuilt;posUpdateCart();
     const persistResult=await saveAllData();
     if(!_naWasPersisted(persistResult)){cart=previous;await saveAllData();posUpdateCart();toast('El borrador no se cargó porque no existe guardado permanente verificado','error');return;}
