@@ -312,6 +312,7 @@
     var input = {
       name: name,
       description: description || null,
+      ...(value('pActivo') === 'false' ? { catalog_active: false } : {}),
       sku: sku,
       barcode: barcode || null,
       alternate_codes: alternateCodes,
@@ -532,6 +533,8 @@
         var update = {
           product_id: id, expected_metadata_revision: expected, name: input.name, sku: input.sku, barcode: input.barcode,
           alternate_codes: input.alternate_codes, category: input.category, brand: input.brand, description: input.description,
+          ...(value('pActivo') === 'false' || (legacy.activo === false && value('pActivo') === 'true')
+            ? { catalog_active: value('pActivo') === 'true' } : {}),
           icon: input.icon, cost_cents: input.cost_cents, price_cents: input.price_cents, box_price_cents: input.box_price_cents,
           units_per_box: input.units_per_box, stock_min_quantity: input.stock_min_quantity, expiry_date: input.expiry_date
         };

@@ -492,13 +492,18 @@ async function loadCollectionRows(db,type,before,page,schema=null){
       :column==='legacy_alternate_code'?`CASE WHEN r.product_id IS NULL THEN ${alias}.legacy_alternate_code ELSE NULL END AS legacy_alternate_code`
       :PRODUCT_REVISION_FIELDS.includes(column)?`CASE WHEN r.product_id IS NULL THEN ${alias}.${column} ELSE r.${column} END AS ${column}`
       :`${alias}.${column}`).join(',');
+    // Last explicit visibility change survives edits from clients that omit this field.
+    const visibility=alias=>`(SELECT json_extract(v.result_json,'$.visibility') FROM canonical_product_revisions v
+      WHERE v.promotion_id=?1 AND v.product_id=${alias}.product_id AND json_type(v.result_json,'$.visibility')='object'
+      ORDER BY v.revision DESC LIMIT 1)`;
     const latest=`LEFT JOIN canonical_product_revisions r ON r.promotion_id=?1 AND r.product_id=%A.product_id
       AND r.revision=(SELECT MAX(x.revision) FROM canonical_product_revisions x WHERE x.promotion_id=?1 AND x.product_id=%A.product_id)`;
     rows=await db.prepare(`SELECT * FROM (
-      SELECT 'I:' || p.product_id AS read_key,${cols('p')},'IMPORT' AS provenance,NULL AS operation_id,NULL AS created_at,COALESCE(r.revision,0) AS metadata_revision
+      SELECT 'I:' || p.product_id AS read_key,${cols('p')},'IMPORT' AS provenance,NULL AS operation_id,NULL AS created_at,COALESCE(r.revision,0) AS metadata_revision,${visibility('p')} AS visibility_json
         FROM products p ${latest.replaceAll('%A','p')} WHERE p.promotion_id=?1
       UNION ALL
-      SELECT 'L:' || l.product_id AS read_key,${cols('l')},'LIVE' AS provenance,l.operation_id,l.created_at,COALESCE(r.revision,0) AS metadata_revision
+      SELECT 'L:' || l.product_id AS read_key,${cols('l')},'LIVE' AS provenance,l.operation_id,l.created_at,COALESCE(r.revision,0) AS metadata_revision,
+        COALESCE(${visibility('l')},(SELECT json_extract(o.result_json,'$.visibility') FROM canonical_product_operations o WHERE o.operation_id=l.operation_id)) AS visibility_json
         FROM canonical_live_products l ${latest.replaceAll('%A','l')} WHERE l.promotion_id=?1
     ) WHERE read_key>?2 ORDER BY read_key LIMIT ?3`).bind(before.active_promotion_id,page.key,page.limit+1).all();
   } else if(sqlName==='products'&&before.mode==='ACTIVE'&&await liveProductSchemaAvailable(db,schema)){

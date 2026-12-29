@@ -83,6 +83,9 @@
       categoria: category,
       marca: text(p.brand, 'Sin marca'),
       descripcion: text(p.description),
+      ...(p.visibility_json ? (function (visibility) {
+        return visibility.active === false ? { activo: false } : { activo: true, reactivadoAt: visibility.at };
+      })(JSON.parse(p.visibility_json)) : {}),
       icon: icon,
       icono: icon,
       imagen: p.image || null,

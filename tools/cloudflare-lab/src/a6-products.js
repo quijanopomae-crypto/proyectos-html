@@ -26,7 +26,7 @@ function finiteNonNegative(value) { return typeof value === 'number' && Number.i
 
 function normalize(body) {
   if (!body || typeof body !== 'object' || Array.isArray(body)) return { error:'invalid_product_request' };
-  const allowed = new Set([
+  const allowed = new Set(['catalog_active',
     'operation_id','product_id','promotion_id','authority_epoch','expected_control_revision','client_contract','created_at',
     'name','sku','barcode','alternate_codes','category','brand','description','icon','image','unit','purchase_unit',
     'purchase_factor','cost_cents','price_cents','box_price_cents','units_per_box','initial_stock_quantity',
@@ -60,7 +60,9 @@ function normalize(body) {
   const tracks=body.tracks_inventory;
   const initial=tracks ? body.initial_stock_quantity : 0;
   const minimum=tracks ? body.stock_min_quantity : 0;
+  if(body.catalog_active!==undefined && typeof body.catalog_active!=='boolean') return {error:'invalid_catalog_active'};
   return { value:{
+    ...(body.catalog_active===undefined?{}:{catalog_active:body.catalog_active}),
     operation_id:body.operation_id, product_id:body.product_id, promotion_id:body.promotion_id,
     authority_epoch:body.authority_epoch, expected_control_revision:body.expected_control_revision,
     client_contract:body.client_contract, created_at:body.created_at, name,
@@ -166,6 +168,7 @@ export async function createCanonicalProduct(request, env, auth, json) {
   if (codeConflict) return json({error:'product_code_conflict',code:codeConflict.code,product_id:codeConflict.product_id},409);
 
   const result={
+    ...(body.catalog_active===undefined?{}:{visibility:{active:body.catalog_active,at:body.created_at}}),
     status:'created',command:'product.create',operation_id:body.operation_id,product_id:body.product_id,
     promotion_id:body.promotion_id,authority_epoch:body.authority_epoch,idempotent:false
   };
@@ -206,7 +209,7 @@ export async function createCanonicalProduct(request, env, auth, json) {
 // editable here (stock keeps moving only through sales and inventory.adjust).
 // Subrequests (Turso): schema+authority+replay probe (1), product+codes (1),
 // one atomic batch (1) on the happy path, plus session auth in the router.
-const UPDATE_FIELDS = [
+const UPDATE_FIELDS = ['catalog_active',
   'operation_id','product_id','promotion_id','authority_epoch','expected_control_revision','client_contract','created_at',
   'expected_metadata_revision','name','sku','barcode','alternate_codes','category','brand','description','icon',
   'cost_cents','price_cents','box_price_cents','units_per_box','stock_min_quantity','expiry_date'
@@ -238,7 +241,9 @@ function normalizeUpdate(body) {
   if (alternate.length>10 || alternate.some((value)=>!value)) return { error:'invalid_product_update',field:'alternate_codes' };
   const codes=[sku,barcode,...alternate].filter(Boolean).map((value)=>value.toLowerCase());
   if (new Set(codes).size!==codes.length) return { error:'duplicate_product_code' };
+  if(body.catalog_active!==undefined && typeof body.catalog_active!=='boolean') return {error:'invalid_catalog_active'};
   return { value:{
+    ...(body.catalog_active===undefined?{}:{catalog_active:body.catalog_active}),
     operation_id:body.operation_id, product_id:body.product_id, promotion_id:body.promotion_id,
     authority_epoch:body.authority_epoch, expected_control_revision:body.expected_control_revision,
     client_contract:body.client_contract, created_at:body.created_at,
@@ -349,6 +354,7 @@ export async function updateCanonicalProduct(request, env, auth, json) {
 
   const revision=body.expected_metadata_revision+1;
   const result={
+    ...(body.catalog_active===undefined?{}:{visibility:{active:body.catalog_active,at:body.created_at}}),
     status:'created',command:'product.update',operation_id:body.operation_id,product_id:body.product_id,
     promotion_id:body.promotion_id,authority_epoch:body.authority_epoch,metadata_revision:revision,idempotent:false
   };

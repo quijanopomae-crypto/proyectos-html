@@ -214,3 +214,37 @@ test('presupuesto Workers Free: product.update en Turso usa ≤6 subrequests y l
   console.log('read turso calls with 0022', JSON.stringify(withRevisions), 'without', JSON.stringify(withoutRevisions));
   assert.deepEqual(withRevisions, withoutRevisions);
 });
+
+test('Visibilidad compartida, reversible e independiente del stock y precio', async t => {
+  const f = await activeCanon(t, { migrations: MIGRATIONS });
+  const a = await device(f, {token:'vis-a',deviceId:'vis-a'});
+  const b = await device(f, {token:'vis-b',deviceId:'vis-b'});
+  const id='P-VIS';
+  await a.api.createProduct(product(id,{catalog_active:false}));
+  async function check(active) {
+    await b.api.refresh();
+    const row=find(b,id);
+    assert.equal(JSON.parse(row.visibility_json).active,active);
+    assert.equal(row.current_stock_quantity,10);
+    await a.api.refresh();
+  }
+  await check(false);
+  for(const change of [{catalog_active:true},{catalog_active:false},{price_cents:310},{catalog_active:true}]){
+    await a.api.updateProduct(edit(find(a,id),change));
+    await check(change.catalog_active===true);
+  }
+});
+
+test('Opciones avanzadas: pActivo se conserva al volver a abrir el editor', async t=>{
+  const f=await activeCanon(t,{migrations:MIGRATIONS});
+  const seed=await device(f,{token:'vis-form',deviceId:'vis-form'});
+  await seed.api.createProduct(product('P-FORM'));
+  for(const active of [false,true]){
+    const tab=await editTab(f,'P-FORM');
+    const current=()=>tab.api.legacySnapshot().products.find(p=>p.id==='P-FORM');
+    fillForm(tab,current());
+    tab.el('pActivo').value=String(active);
+    assert.equal(await tab.context.NuevoAmanecerCanonicalProductBridge.save(),true);
+    assert.equal(current().activo,active);
+  }
+});
