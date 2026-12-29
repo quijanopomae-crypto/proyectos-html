@@ -117,6 +117,17 @@
   function options() {
     return { cat: q('[data-pl-newcat]').value, activo: q('[data-pl-activo]').value, marca: q('[data-pl-marca]').value, unidad: q('[data-pl-unidad]').value };
   }
+  function syncSelection() {
+    var master = q('[data-pl-all]'), picks = dlg.querySelectorAll('[data-pl-pick]');
+    var marked = 0;
+    picks.forEach(function (c) { if (c.checked) marked++; });
+    master.disabled = !picks.length;
+    master.checked = marked > 0 && marked === picks.length;
+    master.indeterminate = marked > 0 && marked < picks.length;
+    var outside = selected.size - marked;
+    q('[data-pl-count]').textContent = marked + ' de ' + picks.length + ' seleccionados' +
+      (outside > 0 ? ' · ' + outside + ' más fuera del filtro' : '');
+  }
   function renderList() {
     var list = q('[data-pl-list]'); list.textContent = '';
     var items = filterProducts(catalog(), { q: q('[data-pl-search]').value, state: q('[data-pl-state]').value, cat: q('[data-pl-cat]').value });
@@ -132,7 +143,7 @@
       list.appendChild(l);
     });
     if (!items.length) list.appendChild(el('p', 'pl-empty', 'No hay productos con este filtro.'));
-    q('[data-pl-count]').textContent = selected.size === 1 ? '1 seleccionado' : selected.size + ' seleccionados';
+    syncSelection();
     clearPreview();
   }
   function clearPreview() { preview = []; excluded.clear(); opId = null; if (dlg) renderLog(); q('[data-pl-preview]').textContent = ''; q('[data-pl-confirm]').disabled = true; }
@@ -276,7 +287,9 @@
     var filters = el('div', 'pl-row');
     var search = doc.createElement('input'); search.type = 'search'; search.placeholder = 'Buscar por nombre o código'; search.setAttribute('data-pl-search', '');
     var cat = doc.createElement('select'); cat.setAttribute('data-pl-cat', '');
-    var all = el('button', 'pl-btn', 'Marcar los visibles'); all.type = 'button'; all.setAttribute('data-pl-all', '');
+    var all = el('label', 'pl-btn pl-inc'), master = doc.createElement('input');
+    master.type = 'checkbox'; master.setAttribute('data-pl-all', '');
+    all.append(master, doc.createTextNode('Seleccionar todos'));
     var none = el('button', 'pl-btn', 'Quitar todos'); none.type = 'button'; none.setAttribute('data-pl-none', '');
     var count = el('span', 'pl-count'); count.setAttribute('data-pl-count', ''); count.setAttribute('aria-live', 'polite');
     var state = doc.createElement('select'); state.setAttribute('data-pl-state', '');
@@ -312,7 +325,15 @@
     dlg.addEventListener('change', function (e) {
       var t = e.target;
       if (t.matches('[data-pl-include]')) { var iid = t.getAttribute('data-pl-include'); if (t.checked) excluded.delete(iid); else excluded.add(iid); summary(); }
-      else if (t.matches('[data-pl-pick]')) { if (t.checked) selected.add(t.getAttribute('data-pl-pick')); else selected.delete(t.getAttribute('data-pl-pick')); q('[data-pl-count]').textContent = selected.size === 1 ? '1 seleccionado' : selected.size + ' seleccionados'; clearPreview(); }
+      else if (t.matches('[data-pl-all]')) {
+        dlg.querySelectorAll('[data-pl-pick]').forEach(function (c) {
+          c.checked = t.checked;
+          var id = c.getAttribute('data-pl-pick');
+          if (t.checked) selected.add(id); else selected.delete(id);
+        });
+        syncSelection(); clearPreview();
+      }
+      else if (t.matches('[data-pl-pick]')) { if (t.checked) selected.add(t.getAttribute('data-pl-pick')); else selected.delete(t.getAttribute('data-pl-pick')); syncSelection(); clearPreview(); }
       else if (t.matches('[data-pl-cat],[data-pl-state]')) renderList();
       else clearPreview();
     });
@@ -327,7 +348,6 @@
         renderList(); renderPreview();
         q('[data-pl-preview]').scrollIntoView({block:'nearest'});
       }
-      else if (t.closest('[data-pl-all]')) { dlg.querySelectorAll('[data-pl-pick]').forEach(function (c) { selected.add(c.getAttribute('data-pl-pick')); }); renderList(); }
       else if (t.closest('[data-pl-none]')) { selected.clear(); renderList(); }
       else if (t.closest('[data-pl-preview-btn]')) renderPreview();
       else if (t.closest('[data-pl-confirm]')) confirm();
