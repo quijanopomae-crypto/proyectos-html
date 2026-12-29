@@ -34,3 +34,15 @@ test('vista previa sin costo ni cambio de precio', () => {
 });
 test('dinero con coma de miles', () => { assert.equal(api.money(1234567.891), 'S/ 1,234,567.89'); });
 test('no usa innerHTML', () => { assert.ok(!/innerHTML/.test(src)); });
+
+test('Ocultar filtrados y reactivar ocultos conserva stock y omite productos eliminados', () => {
+  const items = products.map(p => ({...p,stock:6}));
+  const ids = f => api.filterProducts(items,f).map(p=>p.id);
+  const preview = (f,activo) => plain(api.buildPreview(items,ids(f),{activo}).map(r=>[r.id,r.changes]));
+  assert.deepEqual(preview({cat:'bebidas'},'false'),[[2,{activo:'false'}]]);
+  assert.deepEqual(preview({q:'ARR'},'false'),[[1,{activo:'false'}]]);
+  assert.deepEqual(preview({},'false'),[[1,{activo:'false'}],[2,{activo:'false'}]]);
+  assert.deepEqual(preview({state:'hidden'},'true'),[[3,{activo:'true'}]]);
+  assert.deepEqual(preview({state:'active'},'true'),[]);
+  assert.deepEqual(items,products.map(p=>({...p,stock:6})));
+});

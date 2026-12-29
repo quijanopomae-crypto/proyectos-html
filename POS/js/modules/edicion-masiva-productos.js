@@ -69,6 +69,8 @@
     var o = f || {}, q = text(o.q).trim().toLowerCase(), cat = o.cat || ALL;
     return (Array.isArray(products) ? products : []).filter(function (p) {
       if (!isEditable(p)) return false;
+      if (o.state === 'hidden' && p.activo !== false) return false;
+      if (o.state === 'active' && p.activo === false) return false;
       if (cat !== ALL && catKey(p) !== cat) return false;
       if (!q) return true;
       return [p.name, p.sku, p.barcode].some(function (s) { return text(s).toLowerCase().indexOf(q) >= 0; });
@@ -113,11 +115,14 @@
   function chosen() { return preview.filter(function (r) { return !r.blocked && !excluded.has(String(r.id)); }); }
   function q(s) { return dlg.querySelector(s); }
   function options() {
-    return { cat: q('[data-pl-newcat]').value, activo: cloud() ? '' : q('[data-pl-activo]').value, marca: q('[data-pl-marca]').value, unidad: q('[data-pl-unidad]').value };
+    return { cat: q('[data-pl-newcat]').value, activo: q('[data-pl-activo]').value, marca: q('[data-pl-marca]').value, unidad: q('[data-pl-unidad]').value };
   }
   function renderList() {
     var list = q('[data-pl-list]'); list.textContent = '';
-    var items = filterProducts(catalog(), { q: q('[data-pl-search]').value, cat: q('[data-pl-cat]').value });
+    var items = filterProducts(catalog(), { q: q('[data-pl-search]').value, state: q('[data-pl-state]').value, cat: q('[data-pl-cat]').value });
+    var filtered = q('[data-pl-search]').value.trim() || q('[data-pl-cat]').value !== ALL || q('[data-pl-state]').value;
+    q('[data-pl-bulk="false"]').textContent = filtered ? 'Ocultar filtrados' : 'Ocultar todos';
+    q('[data-pl-bulk="true"]').textContent = filtered ? 'Reactivar filtrados' : 'Reactivar todos';
     items.forEach(function (p) {
       var l = el('label', 'pl-item'), c = doc.createElement('input'); c.type = 'checkbox'; c.setAttribute('data-pl-pick', String(p.id));
       c.checked = selected.has(String(p.id));
@@ -180,7 +185,9 @@
     dlg.hidden = true;
     var done = [], failed = null;
     for (var i = 0; i < rows.length; i++) {
-      if (!isOwner() || !unlocked() || !(await saveOne(rows[i]))) { failed = rows[i]; break; }
+      try {
+        if (!isOwner() || !unlocked() || !(await saveOne(rows[i]))) { failed = rows[i]; break; }
+      } catch (_) { failed = rows[i]; break; }
       done.push(rows[i]);
     }
     dlg.hidden = false;
@@ -272,14 +279,19 @@
     var all = el('button', 'pl-btn', 'Marcar los visibles'); all.type = 'button'; all.setAttribute('data-pl-all', '');
     var none = el('button', 'pl-btn', 'Quitar todos'); none.type = 'button'; none.setAttribute('data-pl-none', '');
     var count = el('span', 'pl-count'); count.setAttribute('data-pl-count', ''); count.setAttribute('aria-live', 'polite');
-    filters.append(field('Buscar', search), field('Categoría', cat), all, none, count);
+    var state = doc.createElement('select'); state.setAttribute('data-pl-state', '');
+    opt(state, '', 'Todos'); opt(state, 'hidden', 'Ocultos manualmente'); opt(state, 'active', 'Activos');
+    var hide = el('button','pl-btn','Ocultar todos'), show = el('button','pl-btn','Reactivar todos');
+    hide.type = show.type = 'button';
+    hide.setAttribute('data-pl-bulk','false'); show.setAttribute('data-pl-bulk','true');
+    filters.append(field('Buscar', search), field('Categoría', cat), field('Estado actual', state), all, none, count, hide, show);
     var list = el('div', 'pl-list'); list.setAttribute('data-pl-list', '');
     s1.append(filters, list);
     var s2 = el('section', 'pl-step'); s2.appendChild(el('h3', null, '2. Qué cambiar'));
     var row2 = el('div', 'pl-row');
     var newcat = doc.createElement('select'); newcat.setAttribute('data-pl-newcat', '');
     var activo = doc.createElement('select'); activo.setAttribute('data-pl-activo', '');
-    [['', 'No cambiar el estado'], ['true', 'ACTIVO'], ['false', 'DESCONTINUADO']].forEach(function (x) { opt(activo, x[0], x[1]); });
+    [['', 'No cambiar el estado'], ['true', 'Reactivar'], ['false', 'Ocultar (descontinuado)']].forEach(function (x) { opt(activo, x[0], x[1]); });
     var activoField = field('Estado', activo); activoField.setAttribute('data-pl-activo-field', '');
     var marca = doc.createElement('input'); marca.type = 'text'; marca.maxLength = 60; marca.placeholder = 'No cambiar la marca'; marca.setAttribute('data-pl-marca', '');
     var unidad = doc.createElement('select'); unidad.setAttribute('data-pl-unidad', ''); opt(unidad, '', 'No cambiar la unidad');
@@ -301,12 +313,20 @@
       var t = e.target;
       if (t.matches('[data-pl-include]')) { var iid = t.getAttribute('data-pl-include'); if (t.checked) excluded.delete(iid); else excluded.add(iid); summary(); }
       else if (t.matches('[data-pl-pick]')) { if (t.checked) selected.add(t.getAttribute('data-pl-pick')); else selected.delete(t.getAttribute('data-pl-pick')); q('[data-pl-count]').textContent = selected.size === 1 ? '1 seleccionado' : selected.size + ' seleccionados'; clearPreview(); }
-      else if (t.matches('[data-pl-cat]')) renderList();
+      else if (t.matches('[data-pl-cat],[data-pl-state]')) renderList();
       else clearPreview();
     });
     dlg.addEventListener('click', function (e) {
       var t = e.target;
       if (t.closest('[data-pl-close]')) close();
+      else if (t.closest('[data-pl-bulk]')) {
+        selected.clear();
+        dlg.querySelectorAll('[data-pl-pick]').forEach(function (c) { selected.add(c.getAttribute('data-pl-pick')); });
+        newcat.value = marca.value = unidad.value = '';
+        activo.value = t.closest('[data-pl-bulk]').getAttribute('data-pl-bulk');
+        renderList(); renderPreview();
+        q('[data-pl-preview]').scrollIntoView({block:'nearest'});
+      }
       else if (t.closest('[data-pl-all]')) { dlg.querySelectorAll('[data-pl-pick]').forEach(function (c) { selected.add(c.getAttribute('data-pl-pick')); }); renderList(); }
       else if (t.closest('[data-pl-none]')) { selected.clear(); renderList(); }
       else if (t.closest('[data-pl-preview-btn]')) renderPreview();
@@ -315,15 +335,14 @@
     });
   }
   function open() {
-    if (!isOwner() || !unlocked()) return false;
+    if (running || !isOwner() || !unlocked()) return false;
     if (!dlg) build();
     var cats = categories(), cat = q('[data-pl-cat]'), newcat = q('[data-pl-newcat]'), prev = cat.value || ALL;
     cat.textContent = ''; opt(cat, ALL, 'Todas');
     newcat.textContent = ''; opt(newcat, '', 'No cambiar la categoría');
     cats.forEach(function (c) { opt(cat, c.value, c.label); opt(newcat, c.value, c.label); });
     cat.value = Array.prototype.some.call(cat.options, function (o) { return o.value === prev; }) ? prev : ALL;
-    // product.update en CANON no lleva «activo»: el estado solo se cambia en modo local.
-    q('[data-pl-activo-field]').hidden = cloud(); q('[data-pl-activo]').value = ''; q('[data-pl-marca]').value = ''; q('[data-pl-unidad]').value = '';
+    q('[data-pl-activo-field]').hidden = false; q('[data-pl-activo]').value = ''; q('[data-pl-marca]').value = ''; q('[data-pl-unidad]').value = '';
     dlg.hidden = false; doc.body.classList.add('pl-open'); renderList();
     q('[data-pl-search]').focus();
     return true;
