@@ -17,6 +17,7 @@
 //   - El aparato es siempre el de la sesión: rol o aparato en cabeceras o cuerpo se ignoran.
 //   - Cada registro, pedido, aprobación, rechazo y revocación se anota en pos_owner_device_log. Sin esa tabla (migración 0036,
 //     NO aplicada) las rutas fallan cerrado (503): no se registra nada sin bitácora.
+import { effectiveRole } from './cliente-001-role.js';
 import { prefixRange } from './pos-assistant-audit.js';
 import { sha256Hex } from './a5-import-core.js';
 import { verifyOwnerPin } from './pos-roles.js';
@@ -53,7 +54,7 @@ export async function ownerDeviceRoute(request, env, auth, json, deps = {}) {
   const me = String(auth?.principalId || ''); if (!me) return json({ error: 'unauthorized' }, 401);
   if (!(await logReady(db))) return json({ error: 'owner_device_log_missing', message: 'Falta la bitácora (migración 0036). No se registra nada sin bitácora.' }, 503);
   const logStmt = logStmtFor(db);
-  const isOwner = async () => (await roleOf(db, me)) === 'owner' && auth.posRole === 'owner';
+  const isOwner = async () => effectiveRole(await roleOf(db, me)) === 'owner' && auth.posRole === 'owner';
 
   if (path === OWNER_DEVICE_BASE) {
     if (request.method !== 'GET') return json({ error: 'method_not_allowed' }, 405);

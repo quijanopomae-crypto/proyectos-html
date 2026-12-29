@@ -10,6 +10,7 @@
 //   Solo con aprobación ligada al operation_id (se quitó el PIN suelto en el cuerpo). Se valida el aparato destino ANTES de gastarla.
 // - Cada cambio se anota en pos_assistant_access_log SI la tabla existe (migración 0035, escrita y NO aplicada).
 // - Las herramientas que cambian algo piden SIEMPRE el PIN del dueño en una tarjeta de un solo uso, en cualquier nivel.
+import { effectiveRole } from './cliente-001-role.js';
 import { sha256Hex } from './a5-import-core.js';
 import { posRoleFor } from './pos-roles.js';
 import { LEVEL_NAMES, levelFromStored, costsFromStored, roleForLevel, levelOn } from './pos-assistant-levels.js';
@@ -35,7 +36,7 @@ export async function assistantAccess(db, auth) {
   if (!db || !auth?.principalId) return 'empleado:off';
   let row = null;
   try { row = await db.prepare('SELECT pos_role FROM pos_device_roles WHERE device_id=?1').bind(String(auth.principalId)).first(); } catch { return 'empleado:off'; }
-  if (row?.pos_role === 'owner' && auth.posRole === 'owner') return 'owner';
+  if (effectiveRole(row?.pos_role) === 'owner' && auth.posRole === 'owner') return 'owner';
   // Aparato SIN fila de rol (aprobado por el Admin el 2026-10-22): MISMA regla que el POS (posRoleFor, sin fila = Admin), y solo si la
   // sesión autenticada también es Admin. Así el PC del Admin activado de forma normal tiene asistente sin registrar nada ni migrar.
   // Si la sesión no es Admin: 'sin_rol' (así aparece en la bitácora). Sin asistente igual (accessOn = false).

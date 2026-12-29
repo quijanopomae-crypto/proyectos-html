@@ -1,3 +1,4 @@
+import { effectiveRole } from './cliente-001-role.js';
 import { canDo, PERMISSIONS } from './pos-permissions.js';
 import { setCanonicalCustomerContact } from './a6-customer-contacts.js';
 import { getDatabase } from './database-binding.js';
@@ -540,7 +541,7 @@ async function authorizeSession(request, env) {
   if (session.role !== 'writer') return json({ error: 'read_only_session' }, 403);
   // Authorization is intentionally read-only. It must not create a write race
   // or interfere with the atomic business/canonical batch that follows.
-  const role = session.pos_role === 'empleado' ? 'empleado' : 'owner';
+  const role = effectiveRole(session.pos_role ?? 'owner');
   const sessionPath = new URL(request.url).pathname;
   // Permisos por empleado: solo /features/:id de la lista cerrada, sin candado y con su casilla prendida (lectura sin caché).
   if (!PERMISSIONS.routeRoles(sessionPath, request.method).includes(role)

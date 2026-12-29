@@ -1,3 +1,4 @@
+import { effectiveRole } from './cliente-001-role.js';
 import { canDo, PERMISSIONS } from './pos-permissions.js';
 import { readEmployeeAllow } from './pos-employee-perms.js';
 // Etapa 2 (G): roles por aparato y PIN del dueño validado solo en el servidor.
@@ -52,7 +53,7 @@ const cleanLabel = l => { const s = String(l ?? '').trim().slice(0, 60); return 
 export async function posRoleFor(db, deviceId) {
   try {
     const row = await db.prepare('SELECT pos_role FROM pos_device_roles WHERE device_id=?1').bind(deviceId).first();
-    return row?.pos_role === 'empleado' ? 'empleado' : 'owner';
+    return effectiveRole(row?.pos_role ?? 'owner');
   } catch (e) {
     if (missingTable(e)) return 'owner'; // migración 0024 aún no aplicada: comportamiento previo
     throw e;
@@ -359,5 +360,5 @@ async function pair(request, db, json) {
   ]);
   const ok = await db.prepare('SELECT 1 AS ok FROM pos_device_roles WHERE device_id=?1').bind(principal).first();
   if (!ok) return json({ error: 'invalid_code' }, 401);
-  return json({ status: 'paired', session_token: token, pos_role: 'empleado' }, 201);
+  return json({ status: 'paired', session_token: token, pos_role: effectiveRole('empleado') }, 201);
 }

@@ -14,6 +14,7 @@
 // Las filas agrupadas se suman con upsert (no una fila por intento). c = chat, k = confirm.
 // Escribir el registro nunca rompe el chat ni el confirm: un error se avisa con console.warn (solo el código) y se cuenta
 // en write_errors (contador de ESTA instancia del Worker). Una tabla propia queda para una migración aprobada.
+import { effectiveRole } from './cliente-001-role.js';
 import { sha256Hex } from './a5-import-core.js';
 
 export const AUDIT_PATH = '/auth/assistant/audit';
@@ -89,7 +90,7 @@ export async function auditRoute(request, env, auth, json, deps = {}) {
   if (request.method !== 'GET') return json({ error: 'method_not_allowed' }, 405);
   const db = deps.db; if (!db) return json({ error: 'db_missing' }, 500);
   let own = null; try { own = await db.prepare('SELECT pos_role FROM pos_device_roles WHERE device_id=?1').bind(String(auth?.principalId || '')).first(); } catch { own = null; }
-  if (own?.pos_role !== 'owner' || auth?.posRole !== 'owner') return json({ error: 'admin_only' }, 403);
+  if (effectiveRole(own?.pos_role) !== 'owner' || auth?.posRole !== 'owner') return json({ error: 'admin_only' }, 403);
   const qs = new URL(request.url).searchParams;
   const limit = Math.max(1, Math.min(500, Number(qs.get('limit')) || 200));
   const grupo = qs.get('grupo') || qs.get('bucket') || '';
